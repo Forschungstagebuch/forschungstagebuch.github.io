@@ -489,29 +489,29 @@ function _qsSfx(mode){return mode==='lehrer'?'L':'A';}
 function buildQS(mode){
   const inner=document.getElementById('qs-inner-'+_qsSfx(mode));
   if(!inner)return;
-  const all=load();
+  const all=load(), open=_qsPhaseOpen[mode];
   const fmt=d=>new Date(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
-  inner.innerHTML=['Q1','Q2','Q3','Q4'].map(q=>{
-    const entries=all.filter(e=>e.q===q).sort((a,b)=>new Date(a.datum)-new Date(b.datum));
-    const isOpen=_qsPhaseOpen[mode]===q;
-    let dateStr='–';
-    if(entries.length){
-      const dates=entries.map(e=>new Date(e.datum)).filter(d=>!isNaN(d));
-      if(dates.length){
-        const mn=new Date(Math.min(...dates.map(d=>d.getTime())));
-        const mx=new Date(Math.max(...dates.map(d=>d.getTime())));
-        dateStr=mn.getTime()===mx.getTime()?fmt(mn):`${fmt(mn)}–${fmt(mx)}`;
-      }
-    }
-    const listHTML=isOpen?`<div class="qs-dd-list">${
-      entries.length?entries.map(e=>{
-        const ds=e.datum?fmt(new Date(e.datum)):'–';
-        return `<div class="qs-dd-entry" onclick="qsOpenEntry('${mode}',${e.id})"><span class="qs-dd-entry-date">${ds}</span><span class="qs-dd-entry-title">${esc(e.titel||'Ohne Titel')}</span></div>`;
-      }).join(''):'<div class="qs-dd-empty">Keine Einträge</div>'
-    }</div>`:'';
-    const chevRot=isOpen?'rotate(180deg)':'';
-    return `<div class="qs-dd-phase"><div class="qs-dd-phase-hdr${isOpen?' open':''}" onclick="toggleQSPhase('${mode}','${q}')"><div class="qs-dd-q">${q}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="transition:transform .2s;transform:${chevRot}"><polyline points="6 9 12 15 18 9"/></svg></div><div class="qs-dd-date">${dateStr}</div></div>${listHTML}</div>`;
+  const curId=mode==='lehrer'?(vEntry&&vEntry.id):(edEntry&&edEntry.id);   /* zuletzt geöffneter Eintrag */
+  const attr=s=>esc(s).replace(/"/g,'&quot;');
+  const entriesOf=q=>all.filter(e=>e.q===q).sort((a,b)=>new Date(a.datum)-new Date(b.datum));
+  const tabs=['Q1','Q2','Q3','Q4'].map(q=>{
+    const en=entriesOf(q), ts=en.map(e=>new Date(e.datum).getTime()).filter(t=>!isNaN(t));
+    let ds='–';
+    if(ts.length){const mn=Math.min(...ts),mx=Math.max(...ts);ds=mn===mx?fmt(mn):`${fmt(mn)}–${fmt(mx)}`;}
+    const act=open===q;
+    return `<button type="button" role="tab" aria-selected="${act}" class="qs-tab${act?' act':''}${en.length?'':' none'}" onclick="toggleQSPhase('${mode}','${q}')"><span class="qs-tab-q">${q}</span><span class="qs-tab-n" title="${en.length} Einträge">${en.length}</span><span class="qs-tab-d">${ds}</span></button>`;
   }).join('');
+  let list='';
+  if(open){
+    const en=entriesOf(open);
+    list='<div class="qs-list" role="tabpanel">'+(en.length?en.map(e=>{
+      const t=e.titel||'Ohne Titel', ds=e.datum?fmt(new Date(e.datum)):'–';
+      return `<button type="button" class="qs-entry${e.id===curId?' cur':''}" title="${attr(t)}" onclick="qsOpenEntry('${mode}',${e.id})"><span class="qs-entry-date">${ds}</span><span class="qs-entry-title">${esc(t)}</span></button>`;
+    }).join(''):`<div class="qs-empty">Noch keine Einträge in ${open}</div>`)+'</div>';
+  }
+  const top=inner.scrollTop;                       /* Scrollposition über das Neuzeichnen hinweg behalten */
+  inner.innerHTML=`<div class="qs-tabs"><div class="qs-track" role="tablist">${tabs}</div></div>${list}`;
+  inner.scrollTop=top;
 }
 
 function toggleTopbar(mode){
@@ -529,6 +529,7 @@ function qsOpenEntry(mode,id){
   // Open entry — keep topbar open so user can navigate between entries
   if(mode==='lehrer')openViewer(id);
   else openEditor(id);
+  buildQS(mode);   // markiert den geöffneten Eintrag
 }
 
 /* ════════ ER SVG RENDERER ════════ */
